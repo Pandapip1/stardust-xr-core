@@ -594,7 +594,6 @@ dependencies = [
  "glam",
  "gluon-ipc",
  "parking_lot",
- "rustix",
  "stardust-xr-protocol",
  "thiserror",
  "tokio",

@@ -1,7 +1,6 @@
-use std::{ffi::CString, fs::File, io::Write, str::FromStr};
+use std::{ffi::CString, str::FromStr};
 
 use gluon_ipc::Ref;
-use rustix::fs::MemfdFlags;
 pub use stardust_xr_protocol::keymap::*;
 use stardust_xr_protocol::{dir, types::ResourceLoadError};
 
@@ -26,18 +25,15 @@ impl KeymapStoreExt for KeymapStore {
 	}
 
 	async fn exchange_string(&self, keymap: &str) -> Option<Result<Keymap, KeymapExchangeError>> {
-		let mem = rustix::fs::memfd_create("stardust-fusion-keymap", MemfdFlags::CLOEXEC)
-			.inspect_err(|err| tracing::error!("failed to create keymap memfd: {err}"))
+		let keymap = CString::from_str(keymap)
+			.inspect_err(|err| tracing::error!("invalid keymap string: {err}"))
 			.ok()?;
-		let mut mem = File::from(mem);
-		let keymap = CString::from_str(keymap).ok()?;
-		mem.set_len(keymap.as_bytes_with_nul().len() as u64).ok()?;
-		mem.write_all(keymap.as_bytes_with_nul()).ok()?;
-		self.exchange(XkbcommonKeymapFd {
-			fd: mem.into(),
-			size: keymap.as_bytes_with_nul().len() as u32,
-		})
-		.await
-		.ok()
+		let file = XkbcommonKeymapFd::new("stardust-fusion-keymap", keymap.as_bytes_with_nul())
+			.inspect_err(|err| tracing::error!("failed to create keymap file: {err}"))
+			.ok()?;
+		self.exchange(file)
+			.await
+			.inspect_err(|err| tracing::error!("failed to exchange keymap with store: {err}"))
+			.ok()
 	}
 }
