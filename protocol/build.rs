@@ -8,7 +8,7 @@ fn main() {
 			("server", Path::new("./gluon/org.stardustxr.Server.gluon")),
 			("spatial", Path::new("./gluon/org.stardustxr.Spatial.gluon")),
 			("field", Path::new("./gluon/org.stardustxr.Field.gluon")),
-			("dmatex", Path::new("./gluon/org.stardustxr.Dmatex.gluon")),
+			("graphics", Path::new("./gluon/org.stardustxr.Graphics.gluon")),
 			("lines", Path::new("./gluon/org.stardustxr.Lines.gluon")),
 			("model", Path::new("./gluon/org.stardustxr.Model.gluon")),
 			("text", Path::new("./gluon/org.stardustxr.Text.gluon")),
@@ -33,6 +33,11 @@ fn main() {
 			| Derives::EQ
 			| Derives::SERDE,
 		&[
+			TypeProxy {
+				protocol_type_name: "graphics::GraphicsGrant".into(),
+				rust_type: "crate::graphics::GraphicsGrant".into(),
+				derives: Derives::empty(),
+			},
 			TypeProxy {
 				protocol_type_name: "types::Size2".into(),
 				rust_type: "crate::types::Size2".into(),

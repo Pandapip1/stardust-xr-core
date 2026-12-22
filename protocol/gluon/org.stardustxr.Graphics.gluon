@@ -1,0 +1,140 @@
+/// Vulkan device and driver UUIDs from VkPhysicalDeviceIDProperties.
+struct GraphicsDevice {
+	device_uuid: [u8; 16],
+	driver_uuid: [u8; 16],
+}
+
+/// Single-use graphics grant for this ordinary session and server instance.
+enum GraphicsGrant {
+	Granted { capability: [u8; 32] },
+	Denied { error: GraphicsError },
+}
+
+/// Terminal error opening a graphics connection.
+enum GraphicsError {
+	Unavailable,
+	DeviceMismatch,
+	DriverMismatch,
+	CapabilityCreationFailed,
+	InvalidCapability,
+	ReplayedCapability,
+	SessionDisconnected,
+	SessionMismatch,
+	InstanceMismatch,
+}
+
+/// VkImageCreateFlags bits.
+struct ImageCreateFlags {
+	bits: u32,
+}
+
+/// VkImageType dimensionality.
+enum ImageType {
+	Dim1D,
+	Dim2D,
+	Dim3D,
+}
+
+/// VkFormat value.
+struct Format {
+	value: i32,
+}
+
+/// VkExtent3D in texels.
+struct Extent3D {
+	width: u32,
+	height: u32,
+	depth: u32,
+}
+
+/// VkSampleCountFlagBits sample count.
+enum SampleCount {
+	One,
+	Two,
+	Four,
+	Eight,
+	Sixteen,
+	ThirtyTwo,
+	SixtyFour,
+}
+
+/// VkImageTiling value.
+struct ImageTiling {
+	value: i32,
+}
+
+/// VkImageUsageFlags bits.
+struct ImageUsageFlags {
+	bits: u32,
+}
+
+/// VkSharingMode and the queue families for concurrent access.
+enum SharingMode {
+	Exclusive,
+	Concurrent { queue_family_indices: Vec<u32> },
+}
+
+/// VkImageLayout value.
+struct ImageLayout {
+	value: i32,
+}
+
+/// Value fields of VkImageCreateInfo.
+struct ImageCreateInfo {
+	flags: ImageCreateFlags,
+	image_type: ImageType,
+	format: Format,
+	extent: Extent3D,
+	mip_levels: u32,
+	array_layers: u32,
+	samples: SampleCount,
+	tiling: ImageTiling,
+	usage: ImageUsageFlags,
+	sharing_mode: SharingMode,
+	initial_layout: ImageLayout,
+}
+
+/// VkImageAspectFlags bits.
+struct ImageAspectFlags {
+	bits: u32,
+}
+
+/// VkImageSubresourceRange for the shared image.
+struct ImageSubresourceRange {
+	aspect_mask: ImageAspectFlags,
+	base_mip_level: u32,
+	level_count: u32,
+	base_array_layer: u32,
+	layer_count: u32,
+}
+
+/// Image creation data and accessible subresources.
+struct ImageDescriptor {
+	create_info: ImageCreateInfo,
+	subresource_range: ImageSubresourceRange,
+}
+
+/// Opaque reference to an image on the graphics connection.
+interface ImageRef {}
+
+/// Timeline semaphore value and image layout at the handoff.
+struct TimelinePoint {
+	value: u64,
+	layout: ImageLayout,
+}
+
+/// Exclusive use of an image from acquire through release. The previous release must precede acquire, and acquire must precede release.
+struct ImageLease {
+	image: Ref<ImageRef>,
+	acquire: TimelinePoint,
+	release: TimelinePoint,
+}
+
+/// Reason the server rejected an image lease before submission.
+enum LeaseError {
+	ForeignImage,
+	InvalidOrder,
+	Duplicate,
+	Stale,
+	Overlapping,
+}

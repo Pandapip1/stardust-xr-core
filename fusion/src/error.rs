@@ -1,5 +1,5 @@
 use stardust_xr_protocol::{
-	dmatex::DmatexImportError,
+	graphics::{GraphicsError, LeaseError},
 	model::MaterialParamError,
 	query::QueryableError,
 	spatial_query::QueryError,
@@ -11,6 +11,8 @@ pub type Result<T> = core::result::Result<T, Error>;
 
 #[derive(Error, Debug)]
 pub enum Error {
+	#[error("Stardust service discovery failed: {0}")]
+	Discovery(#[from] std::io::Error),
 	#[error("Could not find the stardust server instance")]
 	NoServerFile,
 	#[error("Could not connect to the stardust server")]
@@ -25,8 +27,10 @@ pub enum Error {
 
 	#[error("Create error: {0}")]
 	Create(#[from] CreateError),
-	#[error("Dmatex import error: {0}")]
-	DmatexImport(#[from] DmatexImportError),
+	#[error("Graphics request failed: {0}")]
+	Graphics(#[from] GraphicsError),
+	#[error("Image lease rejected: {0}")]
+	Lease(#[from] LeaseError),
 	#[error("Material param error: {0}")]
 	MaterialParam(#[from] MaterialParamError),
 	#[error("Resource loading error: {0}")]

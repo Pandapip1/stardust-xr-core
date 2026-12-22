@@ -1,6 +1,6 @@
 import "org.stardustxr.Spatial" as spatial
 import "org.stardustxr.Field" as field
-import "org.stardustxr.Dmatex" as dmatex
+import "org.stardustxr.Graphics" as graphics
 import "org.stardustxr.Text" as text
 import "org.stardustxr.Model" as model
 import "org.stardustxr.Lines" as lines
@@ -17,8 +17,7 @@ interface Server {
 	/// Get the spatial interface node.
 	spatial_interface() -> (spatial: Ref<spatial::SpatialInterface>)
 	field_interface() -> (spatial: Ref<field::FieldInterface>)
-	/// Get the dmatex interface node.
-	dmatex_interface() -> (spatial: Ref<dmatex::DmatexInterface>)
+	request_graphics() -> (grant: graphics::GraphicsGrant)
 	text_interface() -> (spatial: Ref<text::TextInterface>)
 	model_interface() -> (spatial: Ref<model::ModelInterface>)
 	lines_interface() -> (spatial: Ref<lines::LinesInterface>)

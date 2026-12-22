@@ -18,3 +18,5 @@ stardust-xr-protocol = { version = "0.52.0", path = "./protocol" }
 
 [patch.crates-io]
 strong-ipc = { git = "https://github.com/Pandapip1/strong-ipc", rev = "cab32b6164926c37da10863767e61f1301eb19f6" }
+gluon-ipc = { git = "https://github.com/Pandapip1/gluon-ipc", rev = "2c1e81caec257aa714ba9aef8ef4a08a0e6609b2" }
+gluon-ipc-codegen = { git = "https://github.com/Pandapip1/gluon-ipc", rev = "2c1e81caec257aa714ba9aef8ef4a08a0e6609b2" }

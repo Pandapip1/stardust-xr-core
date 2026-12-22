@@ -85,21 +85,26 @@ impl Server {
         );
         Ok(__ret_spatial)
     }
-    ///Get the dmatex interface node.
-    pub async fn dmatex_interface(
+    pub async fn request_graphics(
         &self,
-    ) -> Result<super::dmatex::DmatexInterface, gluon_ipc::SendError> {
-        tracing::trace!(interface = "Server", method = "dmatex_interface", "→");
+    ) -> Result<crate::graphics::GraphicsGrant, gluon_ipc::SendError> {
+        tracing::trace!(interface = "Server", method = "request_graphics", "→");
         let mut gluon_builder = gluon_ipc::DataBuilder::new();
         let (mut gluon_recv, gluon_ret) = gluon_ipc::ReturnReceiver::new()?;
         gluon_builder.write_ref(&gluon_ret)?;
         gluon_ipc::transact(&self.obj, 10u32, gluon_builder)?;
         let mut reader = gluon_recv.recv().await.unwrap();
-        let __ret_spatial = gluon_ipc::Convertable::read(&mut reader)?;
+        let __ret_grant = {
+            let __w: super::graphics::proxied::GraphicsGrant = gluon_ipc::Convertable::read(
+                &mut reader,
+            )?;
+            __w.into()
+        };
         tracing::trace!(
-            interface = "Server", method = "dmatex_interface", ? __ret_spatial, "←"
+            interface = "Server", method = "request_graphics", __ret_grant =
+            "crate::graphics::GraphicsGrant", "←"
         );
-        Ok(__ret_spatial)
+        Ok(__ret_grant)
     }
     pub async fn text_interface(
         &self,
@@ -293,20 +298,19 @@ pub trait ServerHandler: gluon_ipc::Handler + Send + Sync + 'static {
             reply.send(spatial)
         }
     }
-    ///Get the dmatex interface node.
-    fn dmatex_interface(
+    fn request_graphics(
         &self,
         _ctx: gluon_ipc::Context,
-    ) -> impl Future<Output = super::dmatex::DmatexInterface> + Send + Sync;
-    ///Dispatched instead of [`Self::dmatex_interface`] so a slow reply doesn't hold up dispatch of the next transaction. The default implementation just awaits `dmatex_interface` and sends the result through `reply`. Override this method instead of `dmatex_interface` to defer the reply: stash `reply` (it's `Send + Sync + 'static`) somewhere else — a channel, a queue, another task — and return as soon as this method's future is done, without waiting for the reply to actually be sent.
-    fn dmatex_interface_oneway(
+    ) -> impl Future<Output = crate::graphics::GraphicsGrant> + Send + Sync;
+    ///Dispatched instead of [`Self::request_graphics`] so a slow reply doesn't hold up dispatch of the next transaction. The default implementation just awaits `request_graphics` and sends the result through `reply`. Override this method instead of `request_graphics` to defer the reply: stash `reply` (it's `Send + Sync + 'static`) somewhere else — a channel, a queue, another task — and return as soon as this method's future is done, without waiting for the reply to actually be sent.
+    fn request_graphics_oneway(
         &self,
         _ctx: gluon_ipc::Context,
-        reply: gluon_ipc::ReplySender<super::dmatex::DmatexInterface>,
+        reply: gluon_ipc::ReplySender<crate::graphics::GraphicsGrant>,
     ) -> impl Future<Output = Result<(), gluon_ipc::SendError>> + Send + Sync {
         async move {
-            let spatial = self.dmatex_interface(_ctx).await;
-            reply.send(spatial)
+            let grant = self.request_graphics(_ctx).await;
+            reply.send(grant)
         }
     }
     fn text_interface(
@@ -499,25 +503,27 @@ When launching a new client, set the environment variable `STARDUST_STARTUP_TOKE
                 10u32 => {
                     let return_callback = gluon_data.read_ref()?;
                     tracing::trace!(
-                        interface = "Server", method = "dmatex_interface", "dispatching"
+                        interface = "Server", method = "request_graphics", "dispatching"
                     );
                     drop(gluon_data);
-                    let reply: gluon_ipc::ReplySender<super::dmatex::DmatexInterface> = gluon_ipc::ReplySender::new(
+                    let reply: gluon_ipc::ReplySender<crate::graphics::GraphicsGrant> = gluon_ipc::ReplySender::new(
                         return_callback,
-                        |spatial, gluon_out| {
+                        |grant, gluon_out| {
                             tracing::trace!(
-                                interface = "Server", method = "dmatex_interface", ?
-                                spatial, "←"
+                                interface = "Server", method = "request_graphics", grant =
+                                "crate::graphics::GraphicsGrant", "←"
                             );
-                            spatial.write_owned(gluon_out)?;
+                            let __w: super::graphics::proxied::GraphicsGrant = grant
+                                .into();
+                            __w.write_owned(gluon_out)?;
                             Ok(())
                         },
                     );
-                    self.dmatex_interface_oneway(ctx, reply)
+                    self.request_graphics_oneway(ctx, reply)
                         .instrument(
                             tracing::trace_span!(
                                 "dispatching", interface = "Server", method =
-                                "dmatex_interface", method_id = 10u32
+                                "request_graphics", method_id = 10u32
                             ),
                         )
                         .await?;

@@ -28,6 +28,7 @@ pub enum MaterialParamError {
     ///ModelPart had apply_holdout_material called before
     Holdout,
     InvalidValue,
+    Lease { error: super::graphics::LeaseError },
 }
 impl gluon_ipc::Convertable for MaterialParamError {
     fn write(
@@ -48,6 +49,10 @@ impl gluon_ipc::Convertable for MaterialParamError {
             }
             MaterialParamError::InvalidValue => {
                 gluon_data.write_u16(3u16)?;
+            }
+            MaterialParamError::Lease { error } => {
+                gluon_data.write_u16(4u16)?;
+                error.write(gluon_data)?;
             }
         };
         Ok(())
@@ -71,6 +76,10 @@ impl gluon_ipc::Convertable for MaterialParamError {
                 }
                 2u16 => MaterialParamError::Holdout,
                 3u16 => MaterialParamError::InvalidValue,
+                4u16 => {
+                    let error = gluon_ipc::Convertable::read(gluon_data)?;
+                    MaterialParamError::Lease { error }
+                }
                 v => return Err(gluon_ipc::ReadError::UnknownEnumVariant(v)),
             },
         )
@@ -94,6 +103,10 @@ impl gluon_ipc::Convertable for MaterialParamError {
             MaterialParamError::InvalidValue => {
                 gluon_data.write_u16(3u16)?;
             }
+            MaterialParamError::Lease { error } => {
+                gluon_data.write_u16(4u16)?;
+                error.write_owned(gluon_data)?;
+            }
         };
         Ok(())
     }
@@ -109,13 +122,7 @@ pub enum MaterialParameter {
     Vec3 { value: crate::types::Vec3F },
     Color { value: crate::types::Color },
     Texture { value: super::types::Resource },
-    Dmatex {
-        dmatex: super::dmatex::DmatexRef,
-        ///After this point is reached the Server may access the texture
-        acquire_point: u64,
-        ///This point is reached once the Server is done accessing the texture
-        release_point: super::dmatex::DmatexSubmitRelease,
-    },
+    Image { lease: super::graphics::ImageLease },
 }
 impl gluon_ipc::Convertable for MaterialParameter {
     fn write(
@@ -164,11 +171,9 @@ impl gluon_ipc::Convertable for MaterialParameter {
                 gluon_data.write_u16(7u16)?;
                 value.write(gluon_data)?;
             }
-            MaterialParameter::Dmatex { dmatex, acquire_point, release_point } => {
+            MaterialParameter::Image { lease } => {
                 gluon_data.write_u16(8u16)?;
-                dmatex.write(gluon_data)?;
-                acquire_point.write(gluon_data)?;
-                release_point.write(gluon_data)?;
+                lease.write(gluon_data)?;
             }
         };
         Ok(())
@@ -228,14 +233,8 @@ impl gluon_ipc::Convertable for MaterialParameter {
                     }
                 }
                 8u16 => {
-                    let dmatex = gluon_ipc::Convertable::read(gluon_data)?;
-                    let acquire_point = gluon_ipc::Convertable::read(gluon_data)?;
-                    let release_point = gluon_ipc::Convertable::read(gluon_data)?;
-                    MaterialParameter::Dmatex {
-                        dmatex,
-                        acquire_point,
-                        release_point,
-                    }
+                    let lease = gluon_ipc::Convertable::read(gluon_data)?;
+                    MaterialParameter::Image { lease }
                 }
                 v => return Err(gluon_ipc::ReadError::UnknownEnumVariant(v)),
             },
@@ -287,11 +286,9 @@ impl gluon_ipc::Convertable for MaterialParameter {
                 gluon_data.write_u16(7u16)?;
                 value.write_owned(gluon_data)?;
             }
-            MaterialParameter::Dmatex { dmatex, acquire_point, release_point } => {
+            MaterialParameter::Image { lease } => {
                 gluon_data.write_u16(8u16)?;
-                dmatex.write_owned(gluon_data)?;
-                acquire_point.write_owned(gluon_data)?;
-                release_point.write_owned(gluon_data)?;
+                lease.write_owned(gluon_data)?;
             }
         };
         Ok(())

@@ -292,29 +292,29 @@ impl gluon_ipc::RefExt for Camera {
     }
 }
 impl Camera {
-    ///Request that the server renders this camera, the number of views has to match the array layer count in the dmatex, or one view if the dmatex has no array layers
-    pub fn request_draw(
+    pub async fn request_draw(
         &self,
-        render_target: impl Into<super::dmatex::DmatexRef>,
-        acquire_point: impl Into<u64>,
-        release_point: impl Into<super::dmatex::DmatexSubmitRelease>,
+        render_target: impl Into<super::graphics::ImageLease>,
         views: impl Into<Vec<View>>,
-    ) -> Result<(), gluon_ipc::SendError> {
-        let render_target: super::dmatex::DmatexRef = render_target.into();
-        let acquire_point: u64 = acquire_point.into();
-        let release_point: super::dmatex::DmatexSubmitRelease = release_point.into();
+    ) -> Result<Option<super::graphics::LeaseError>, gluon_ipc::SendError> {
+        let render_target: super::graphics::ImageLease = render_target.into();
         let views: Vec<View> = views.into();
         tracing::trace!(
-            interface = "Camera", method = "request_draw", ? render_target, ?
-            acquire_point, ? release_point, ? views, "→"
+            interface = "Camera", method = "request_draw", ? render_target, ? views,
+            "→"
         );
         let mut gluon_builder = gluon_ipc::DataBuilder::new();
+        let (mut gluon_recv, gluon_ret) = gluon_ipc::ReturnReceiver::new()?;
+        gluon_builder.write_ref(&gluon_ret)?;
         render_target.write(&mut gluon_builder)?;
-        acquire_point.write(&mut gluon_builder)?;
-        release_point.write(&mut gluon_builder)?;
         views.write(&mut gluon_builder)?;
         gluon_ipc::transact(&self.obj, 8u32, gluon_builder)?;
-        Ok(())
+        let mut reader = gluon_recv.recv().await.unwrap();
+        let __ret_error = gluon_ipc::Convertable::read(&mut reader)?;
+        tracing::trace!(
+            interface = "Camera", method = "request_draw", ? __ret_error, "←"
+        );
+        Ok(__ret_error)
     }
     ///only use this when you know the ref leads to something implementing this interface, else the consquences are for you to find out
     pub fn from_ref(obj: gluon_ipc::Ref) -> Camera {
@@ -348,15 +348,25 @@ impl PartialEq for Camera {
 }
 impl Eq for Camera {}
 pub trait CameraHandler: gluon_ipc::Handler + Send + Sync + 'static {
-    ///Request that the server renders this camera, the number of views has to match the array layer count in the dmatex, or one view if the dmatex has no array layers
     fn request_draw(
         &self,
         _ctx: gluon_ipc::Context,
-        render_target: super::dmatex::DmatexRef,
-        acquire_point: u64,
-        release_point: super::dmatex::DmatexSubmitRelease,
+        render_target: super::graphics::ImageLease,
         views: Vec<View>,
-    ) -> impl Future<Output = ()> + Send + Sync;
+    ) -> impl Future<Output = Option<super::graphics::LeaseError>> + Send + Sync;
+    ///Dispatched instead of [`Self::request_draw`] so a slow reply doesn't hold up dispatch of the next transaction. The default implementation just awaits `request_draw` and sends the result through `reply`. Override this method instead of `request_draw` to defer the reply: stash `reply` (it's `Send + Sync + 'static`) somewhere else — a channel, a queue, another task — and return as soon as this method's future is done, without waiting for the reply to actually be sent.
+    fn request_draw_oneway(
+        &self,
+        _ctx: gluon_ipc::Context,
+        render_target: super::graphics::ImageLease,
+        views: Vec<View>,
+        reply: gluon_ipc::ReplySender<Option<super::graphics::LeaseError>>,
+    ) -> impl Future<Output = Result<(), gluon_ipc::SendError>> + Send + Sync {
+        async move {
+            let error = self.request_draw(_ctx, render_target, views).await;
+            reply.send(error)
+        }
+    }
     fn dispatch_one_way(
         &self,
         transaction_code: u32,
@@ -366,28 +376,34 @@ pub trait CameraHandler: gluon_ipc::Handler + Send + Sync + 'static {
         async move {
             match transaction_code {
                 8u32 => {
+                    let return_callback = gluon_data.read_ref()?;
                     let param_render_target = gluon_ipc::Convertable::read(
-                        &mut gluon_data,
-                    )?;
-                    let param_acquire_point = gluon_ipc::Convertable::read(
-                        &mut gluon_data,
-                    )?;
-                    let param_release_point = gluon_ipc::Convertable::read(
                         &mut gluon_data,
                     )?;
                     let param_views = gluon_ipc::Convertable::read(&mut gluon_data)?;
                     tracing::trace!(
                         interface = "Camera", method = "request_draw", ?
-                        param_render_target, ? param_acquire_point, ?
-                        param_release_point, ? param_views, "dispatching"
+                        param_render_target, ? param_views, "dispatching"
                     );
                     drop(gluon_data);
-                    self.request_draw(
+                    let reply: gluon_ipc::ReplySender<
+                        Option<super::graphics::LeaseError>,
+                    > = gluon_ipc::ReplySender::new(
+                        return_callback,
+                        |error, gluon_out| {
+                            tracing::trace!(
+                                interface = "Camera", method = "request_draw", ? error,
+                                "←"
+                            );
+                            error.write_owned(gluon_out)?;
+                            Ok(())
+                        },
+                    );
+                    self.request_draw_oneway(
                             ctx,
                             param_render_target,
-                            param_acquire_point,
-                            param_release_point,
                             param_views,
+                            reply,
                         )
                         .instrument(
                             tracing::trace_span!(
@@ -395,7 +411,7 @@ pub trait CameraHandler: gluon_ipc::Handler + Send + Sync + 'static {
                                 "request_draw", method_id = 8u32
                             ),
                         )
-                        .await;
+                        .await?;
                 }
                 _ => {}
             }

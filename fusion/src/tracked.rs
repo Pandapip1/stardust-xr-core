@@ -49,7 +49,7 @@ impl TrackedExt for Tracked {
 
 async fn get_tracked(name: &str) -> Result<Tracked> {
 	// completely incorrect error, but there isn't really a better one
-	let path = dir::find_ref_file(name).ok_or(ResourceLoadError::NotFound)?;
+	let path = dir::find_ref_file(name)?.ok_or(ResourceLoadError::NotFound)?;
 	let handle = Ref::connect(path)
 		.await
 		// even more incorrect error, but there isn't really a better one

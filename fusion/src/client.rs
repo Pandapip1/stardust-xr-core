@@ -3,13 +3,13 @@
 use gluon_ipc::{Node, Ref, RefExt};
 pub use stardust_xr_protocol::client::{ClientHandler, FrameInfo};
 
-use crate::error::Error;
+use crate::{error::Error, graphics::GraphicsRequest};
 use stardust_xr_protocol::{
 	audio::AudioInterface,
 	client::Client as ProtocolClient,
 	dir::find_ref_file,
-	dmatex::DmatexInterface,
 	field::FieldInterface,
+	graphics::GraphicsDevice,
 	lines::LinesInterface,
 	model::ModelInterface,
 	query::QueryInterface,
@@ -19,7 +19,7 @@ use stardust_xr_protocol::{
 	spatial_query::SpatialQueryInterface,
 	text::TextInterface,
 };
-use std::{env, path::Path, sync::Arc};
+use std::{env, ffi::OsString, path::Path, sync::Arc};
 use tokio::sync::broadcast;
 
 #[macro_export]
@@ -37,7 +37,7 @@ pub struct Client<H: ClientHandler> {
 	server_interface: ServerInterface,
 	spatial_interface: SpatialInterface,
 	field_interface: FieldInterface,
-	dmatex_interface: DmatexInterface,
+	instance: OsString,
 	text_interface: TextInterface,
 	model_interface: ModelInterface,
 	lines_interface: LinesInterface,
@@ -67,7 +67,7 @@ impl<H: ClientHandler> Client<H> {
 		handler_ref: Ref,
 		resource_prefixes: &[&Path],
 	) -> Result<(Client<H>, SpatialRef), Error> {
-		let server_path = find_ref_file("stardust-server").ok_or(Error::NoServerFile)?;
+		let server_path = find_ref_file("stardust-server")?.ok_or(Error::NoServerFile)?;
 
 		let paths = resource_prefixes
 			.iter()
@@ -83,6 +83,10 @@ impl<H: ClientHandler> Client<H> {
 		let prefixes = env_prefixes.chain(paths).collect::<Vec<String>>();
 
 		// TODO: do proper checks to make sure this is actually a server interface
+		let instance = server_path
+			.file_name()
+			.ok_or(Error::NoServerFile)?
+			.to_owned();
 		let server_interface = <ServerInterface as RefExt>::connect(server_path)
 			.await
 			.map_err(|_| Error::ConnectionFailure)?;
@@ -97,7 +101,7 @@ impl<H: ClientHandler> Client<H> {
 				handler,
 				spatial_interface: server.spatial_interface().await?,
 				field_interface: server.field_interface().await?,
-				dmatex_interface: server.dmatex_interface().await?,
+				instance,
 				text_interface: server.text_interface().await?,
 				model_interface: server.model_interface().await?,
 				lines_interface: server.lines_interface().await?,
@@ -144,8 +148,15 @@ impl<H: ClientHandler> Client<H> {
 		&self.field_interface
 	}
 
-	pub fn dmatex_interface(&self) -> &DmatexInterface {
-		&self.dmatex_interface
+	pub async fn request_graphics(
+		&self,
+		device: GraphicsDevice,
+	) -> crate::Result<GraphicsRequest<'_>> {
+		Ok(GraphicsRequest {
+			instance: &self.instance,
+			device,
+			capability: self.server.request_graphics().await??,
+		})
 	}
 
 	pub fn text_interface(&self) -> &TextInterface {

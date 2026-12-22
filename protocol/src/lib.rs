@@ -4,7 +4,7 @@ mod protocol;
 
 pub use protocol::{audio, camera, client, server, sky, text, tracked};
 pub mod dir;
-pub mod dmatex;
+pub mod graphics;
 pub mod field;
 pub mod keymap;
 pub mod lines;

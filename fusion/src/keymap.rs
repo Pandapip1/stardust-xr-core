@@ -15,7 +15,7 @@ impl KeymapStoreExt for KeymapStore {
 	async fn connect() -> crate::Result<KeymapStore> {
 		// completely incorrect error, but there isn't really a better one
 		let path =
-			dir::find_ref_file("stardust-keymap-store").ok_or(ResourceLoadError::NotFound)?;
+			dir::find_ref_file("stardust-keymap-store")?.ok_or(ResourceLoadError::NotFound)?;
 		let handle = Ref::connect(path)
 			.await
 			// even more incorrect error, but there isn't really a better one

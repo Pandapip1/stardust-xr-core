@@ -10,7 +10,7 @@ pub use error::{Error, Result};
 pub mod audio;
 pub mod camera;
 pub mod client;
-pub mod dmatex;
+pub mod graphics;
 pub mod drawable;
 pub mod fields;
 pub mod query;

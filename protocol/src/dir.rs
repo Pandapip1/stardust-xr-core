@@ -1,4 +1,5 @@
-use std::fs::{self, File};
+use std::fs::{self, File, TryLockError};
+use std::io;
 use std::os::unix::fs::FileTypeExt;
 use std::path::{Path, PathBuf};
 
@@ -8,8 +9,12 @@ use std::path::{Path, PathBuf};
 /// regular file with a ref written into it. Checking the type rather than mere existence
 /// is what stops a leftover regular file from an older server being handed back as
 /// something connectable.
-fn is_socket(path: &Path) -> bool {
-	fs::metadata(path).is_ok_and(|meta| meta.file_type().is_socket())
+fn is_socket(path: &Path) -> io::Result<bool> {
+	match fs::metadata(path) {
+		Ok(meta) => Ok(meta.file_type().is_socket()),
+		Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+		Err(error) => Err(error),
+	}
 }
 
 fn lock_path(dir: &Path) -> PathBuf {
@@ -19,13 +24,20 @@ fn lock_path(dir: &Path) -> PathBuf {
 }
 
 /// Check if a lockfile exists and is actively held by another process.
-fn is_locked(dir: &Path) -> bool {
-	let lock = lock_path(dir);
-	let Ok(file) = File::open(&lock) else {
-		return false;
-	};
-	// If we can't get the lock, someone else holds it — the service is alive.
-	file.try_lock().is_err()
+fn is_locked(dir: &Path) -> io::Result<bool> {
+	match File::open(lock_path(dir)) {
+		Ok(file) => lock_held(file.try_lock()),
+		Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+		Err(error) => Err(error),
+	}
+}
+
+fn lock_held(result: Result<(), TryLockError>) -> io::Result<bool> {
+	match result {
+		Ok(()) => Ok(false),
+		Err(TryLockError::WouldBlock) => Ok(true),
+		Err(TryLockError::Error(error)) => Err(error),
+	}
 }
 
 /// Try to create/open the lockfile and acquire an exclusive lock.
@@ -38,35 +50,23 @@ fn acquire_lock(dir: &Path) -> Option<File> {
 }
 
 /// Find the socket path for Stardust XR related services.
-/// First check if a socket at $XDG_RUNTIME_DIR/{service}/$STARDUST_INSTANCE exists and isn't lockable
-/// else try $XDG_RUNTIME_DIR/{service}/stardust-0
+/// Use the named STARDUST_INSTANCE or stardust-0 when the variable is unset.
 ///
 /// Both conditions earn their keep: the lock says a server is *alive*, and the socket type
 /// says there is something there to connect to. A crashed server leaves the socket behind
 /// with the lock released, and an old enough one leaves a regular file.
-pub fn find_ref_file(service: &str) -> Option<PathBuf> {
-	let service_dir = xdg::BaseDirectories::new().runtime_dir?.join(service);
-
-	if let Ok(instance) = std::env::var("STARDUST_INSTANCE") {
-		let socket = service_dir.join(&instance);
-		if is_socket(&socket) && is_locked(&socket) {
-			return Some(socket);
-		}
-	}
-
-	let socket = service_dir.join("stardust-0");
-	if is_socket(&socket) && is_locked(&socket) {
-		return Some(socket);
-	}
-
-	None
+pub fn find_ref_file(service: &str) -> io::Result<Option<PathBuf>> {
+	let Some(runtime) = xdg::BaseDirectories::new().runtime_dir else {
+		return Ok(None);
+	};
+	let instance = std::env::var_os("STARDUST_INSTANCE").unwrap_or_else(|| "stardust-0".into());
+	let socket = runtime.join(service).join(instance);
+	Ok((is_socket(&socket)? && is_locked(&socket)?).then_some(socket))
 }
 
 /// Claim $XDG_RUNTIME_DIR/{service}/{instance} for this process to listen on.
 ///
 /// Makes the service directory if it isn't there, then takes the lockfile beside the path.
-/// Failing to take the lock means another process holds this instance, and the caller
-/// should pick a different one — see [`find_free_instace`].
 ///
 /// Clears anything already sitting at the path, which the lock makes safe: holding it means
 /// nothing else is alive here, so whatever is there is a socket a crashed predecessor left
@@ -105,17 +105,33 @@ pub fn server_file_path(service: &str, instance: &str) -> Option<PathBuf> {
 /// Find a free STARDUST_INSTANCE
 /// This is done by searching for the first file at $XDG_RUNTIME_DIR/stardust-server/stardust-{n}
 /// that either doesn't exist or doesn't have a valid lock
-pub fn find_free_instace() -> Option<String> {
+pub fn find_free_instace() -> io::Result<String> {
 	let service_dir = xdg::BaseDirectories::new()
-		.runtime_dir?
+		.runtime_dir
+		.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Missing XDG_RUNTIME_DIR"))?
 		.join("stardust-server");
-	// try stardust-0, stardust-1, ...
-	for i in 0u32.. {
+	for i in 0..=u32::MAX {
 		let instance = format!("stardust-{i}");
-		let file = service_dir.join(&instance);
-		if !is_locked(&file) {
-			return Some(instance);
+		if !is_locked(&service_dir.join(&instance))? {
+			return Ok(instance);
 		}
 	}
-	None
+	Err(io::Error::new(
+		io::ErrorKind::AddrNotAvailable,
+		"No free Stardust instance",
+	))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn only_lock_contention_proves_another_holder() {
+		assert!(!lock_held(Ok(())).unwrap());
+		assert!(lock_held(Err(TryLockError::WouldBlock)).unwrap());
+		let failure = io::Error::from(io::ErrorKind::PermissionDenied);
+		let error = lock_held(Err(TryLockError::Error(failure))).unwrap_err();
+		assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+	}
 }

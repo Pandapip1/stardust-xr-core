@@ -1,6 +1,6 @@
 import "org.stardustxr.Types" as types
 import "org.stardustxr.Spatial" as spatial
-import "org.stardustxr.Dmatex" as dmatex
+import "org.stardustxr.Graphics" as graphics
 
 /// Entry point for loading Models
 interface ModelInterface {
@@ -36,6 +36,7 @@ enum MaterialParamError {
 	/// ModelPart had apply_holdout_material called before
 	Holdout,
 	InvalidValue,
+	Lease { error: graphics::LeaseError },
 }
 
 /// Material parameter values
@@ -48,11 +49,5 @@ enum MaterialParameter {
 	Vec3 { value: types::Vec3f },
 	Color { value: types::Color },
 	Texture { value: types::Resource },
-	Dmatex {
-		dmatex: Ref<dmatex::DmatexRef>,
-		/// After this point is reached the Server may access the texture
-		acquire_point: u64,
-		/// This point is reached once the Server is done accessing the texture
-		release_point: Ref<dmatex::DmatexSubmitRelease>,
-	}
+	Image { lease: graphics::ImageLease },
 }

@@ -2,7 +2,7 @@ pub mod types;
 pub mod server;
 pub mod spatial;
 pub mod field;
-pub mod dmatex;
+pub mod graphics;
 pub mod lines;
 pub mod model;
 pub mod text;

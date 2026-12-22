@@ -1,6 +1,6 @@
 import "org.stardustxr.Types" as types
 import "org.stardustxr.Spatial" as spatial
-import "org.stardustxr.Dmatex" as dmatex
+import "org.stardustxr.Graphics" as graphics
 
 // TODO: document pion file path
 /// Entry point for creating cameras. This is exposed through pion directly, for access control.
@@ -10,8 +10,7 @@ interface CameraInterface {
 
 /// Used to render additional views from the server
 interface Camera {
-	/// Request that the server renders this camera, the number of views has to match the array layer count in the dmatex, or one view if the dmatex has no array layers
-	request_draw(render_target: Ref<dmatex::DmatexRef>, acquire_point: u64, release_point: Ref<dmatex::DmatexSubmitRelease>, views: Vec<View>)
+	request_draw(render_target: graphics::ImageLease, views: Vec<View>) -> (error: Option<graphics::LeaseError>)
 }
 
 /// A single viewpoint for a camera
