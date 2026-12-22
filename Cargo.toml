@@ -15,3 +15,6 @@ stardust-xr-protocol = { version = "0.52.0", path = "./protocol" }
 # [patch."https://github.com/technobaboo/gluon"]
 # gluon.path = "../gluon/wire"
 # gluon-codegen.path = "../gluon/codegen-rust"
+
+[patch.crates-io]
+strong-ipc = { git = "https://github.com/Pandapip1/strong-ipc", rev = "cab32b6164926c37da10863767e61f1301eb19f6" }
