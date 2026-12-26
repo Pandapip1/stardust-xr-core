@@ -577,7 +577,6 @@ version = "0.53.0"
 dependencies = [
  "glam",
  "gluon-ipc",
- "rustix",
  "stardust-xr-protocol",
  "thiserror",
  "tokio",

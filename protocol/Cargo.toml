@@ -16,7 +16,7 @@ thiserror = "2.0.16"
 tokio = "1.49.0"
 mint = "0.5.9"
 xdg = "3.0.0"
-rustix = { version = "1.1.4", features = ["time"] }
+rustix = { version = "1.1.4", features = ["fs", "mm", "shm", "time"] }
 shiva-color-rs = "0.0.1"
 serde = { version = "1.0.228", features = ["derive"], optional = true }
 
